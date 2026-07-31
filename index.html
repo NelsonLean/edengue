@@ -163,8 +163,8 @@ th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.04e
 td{padding:7px 8px;border-bottom:1px solid #f1ecf8;}
 tr:hover td{background:#f6f2fb;}
 .pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10.5px;font-weight:600;}
-.pill.tamat{background:var(--green-soft);color:var(--teal-dark);}
-.pill.terkawal{background:var(--amber-soft);color:var(--amber-dark);}
+.pill.tamat{background:var(--amber-soft);color:var(--amber-dark);}
+.pill.terkawal{background:var(--green-soft);color:var(--teal-dark);}
 .pill.aktif{background:var(--red-soft);color:var(--red-dark);}
 
 #map{height:620px;border-radius:4px;}
@@ -351,6 +351,20 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-fa
         </div>
       </div>
       <div class="chart-box tall"><canvas id="yearCompareChart"></canvas></div>
+    </div>
+  </section>
+
+  <section id="heatmapSection" class="hidden">
+    <div class="sec-head">
+      <h2 data-i18n="heatmapTitle">Peta Haba Tahun × Minggu</h2>
+      <span class="note" data-i18n="heatmapNote">Setiap sel mewakili bilangan kes bagi satu minggu epid dalam satu tahun</span>
+    </div>
+    <div class="panel">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-family:var(--mono);font-size:11px;color:var(--muted);">
+        <span data-i18n="lowToHigh">rendah → tinggi</span>
+        <span id="heatmapColorScale" style="display:inline-flex;gap:1px;"></span>
+      </div>
+      <div id="heatmapGrid" style="overflow-x:auto;"></div>
     </div>
   </section>
 
@@ -629,6 +643,8 @@ const I18N = {
     singleCaseNoWabak:'(Kes Bersendirian — tiada wabak)',
     yearsToShow:'Tahun dipaparkan:',
     yearsSelectedWord:'tahun dipilih',
+    heatmapTitle:'Peta Haba Tahun × Minggu',
+    heatmapNote:'Setiap sel mewakili bilangan kes bagi satu minggu epid dalam satu tahun',
     showMAOnly:'Papar Moving Average Sahaja',
     outlierCoordsHidden:'kes dengan koordinat luar biasa (di luar Malaysia) disembunyikan daripada peta — semak Latitud/Lngitud dalam data sumber',
     diagDelayTitle:'Tempoh ke Diagnosis (Onset → Diagnosis)',
@@ -788,6 +804,8 @@ const I18N = {
     singleCaseNoWabak:'(Single Case — no wabak)',
     yearsToShow:'Years shown:',
     yearsSelectedWord:'years selected',
+    heatmapTitle:'Year × Week Heatmap',
+    heatmapNote:'Each cell represents the case count for one epi week in one year',
     showMAOnly:'Show Moving Average Only',
     outlierCoordsHidden:'case(s) with abnormal coordinates (outside Malaysia) hidden from the map — check Latitud/Lngitud in the source data',
     diagDelayTitle:'Time to Diagnosis (Onset → Diagnosis)',
@@ -987,7 +1005,8 @@ const COLORS = {
   ink:'#40384b', teal:'#7c57d3', tealDark:'#4e307e',
   red:'#a14062', redSoft:'#f8dfe8', amber:'#478583', amberSoft:'#e4f1f0',
   greenSoft:'#ebe3f7', muted:'#585061', line:'#e6e0ee',
-  accent:'#8d3997', accentDark:'#5b215f', accentSoft:'#f7e6fb'
+  accent:'#8d3997', accentDark:'#5b215f', accentSoft:'#f7e6fb',
+  hotpink:'#bc4e85'
 };
 
 let CASES = [];
@@ -1632,6 +1651,11 @@ function fmtDate(iso){
   return d.getDate()+' '+months[d.getMonth()]+' '+d.getFullYear();
 }
 function daysBetween(a,b){ return Math.round((new Date(b) - new Date(a)) / 86400000); }
+function hexToRgba(hex, alpha){
+  const h = hex.replace('#','');
+  const r = parseInt(h.substring(0,2),16), g = parseInt(h.substring(2,4),16), b = parseInt(h.substring(4,6),16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
 function mostCommon(arr){
   const c = {}; let best=null, bestN=-1;
   arr.forEach(v=>{ c[v]=(c[v]||0)+1; if(c[v]>bestN){bestN=c[v];best=v;} });
@@ -1885,9 +1909,12 @@ function populateYearFilter(){
   const years = [...new Set(CASES.map(r=> f ? r[f.year] : r.year).filter(y=>y!=null))].sort((a,b)=>b-a);
   years.forEach(y=>{ const o=document.createElement('option'); o.value=String(y); o.textContent=String(y); fTahun.appendChild(o); });
   fTahun.value = state.tahun || '';
-  // Year-over-year comparison only makes sense with 2+ distinct years present.
+  // Year-over-year comparison and the heatmap only make sense with 2+
+  // distinct years present.
   const section = document.getElementById('yearCompareSection');
   if(section) section.classList.toggle('hidden', years.length < 2);
+  const heatmapSection = document.getElementById('heatmapSection');
+  if(heatmapSection) heatmapSection.classList.toggle('hidden', years.length < 2);
   initYearCompareMultiselect(years);
 }
 
@@ -2334,7 +2361,7 @@ function renderMukimChart(data){
   const ctx = document.getElementById('mukimChart').getContext('2d');
   charts.mukim = new Chart(ctx,{
     type:'bar',
-    data:{ labels:entries.map(e=>e[0]), datasets:[{label:t('caseCountAxis'), data:entries.map(e=>e[1]), backgroundColor:COLORS.teal}] },
+    data:{ labels:entries.map(e=>e[0]), datasets:[{label:t('caseCountAxis'), data:entries.map(e=>e[1]), backgroundColor:COLORS.tealDark}] },
     options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{beginAtZero:true}} }
   });
 }
@@ -2695,7 +2722,7 @@ function renderAgeChart(data){
   if(nBadge) nBadge.textContent = `n=${data.length}`;
   charts.age = new Chart(ctx,{
     type:'bar',
-    data:{ labels: bins.map(labelFor), datasets:[{label:t('caseWord'), data:counts, backgroundColor:COLORS.tealDark}] },
+    data:{ labels: bins.map(labelFor), datasets:[{label:t('caseWord'), data:counts, backgroundColor:COLORS.teal}] },
     options:{
       responsive:true, maintainAspectRatio:false,
       plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>`${c.raw} ${t('caseWord')} (${(100*c.raw/n).toFixed(1)}%)`}}},
@@ -2726,7 +2753,7 @@ function renderGenderChart(data){
     type:'bar',
     data:{
       labels:['Lelaki','Perempuan','WN','BWN'],
-      datasets:[{data:[male,female,citizen,nonCitizen], backgroundColor:[COLORS.teal,COLORS.amber,COLORS.tealDark,COLORS.muted]}]
+      datasets:[{data:[male,female,citizen,nonCitizen], backgroundColor:[COLORS.teal,COLORS.hotpink,COLORS.teal,COLORS.muted]}]
     },
     options:{
       responsive:true, maintainAspectRatio:false,
@@ -2745,7 +2772,7 @@ function renderEthnicChart(data){
   if(nBadgeEthnic) nBadgeEthnic.textContent = `n=${data.length}`;
   charts.ethnic = new Chart(ctx,{
     type:'bar',
-    data:{ labels: entries.map(e=>e[0]), datasets:[{data: entries.map(e=>e[1]), backgroundColor:COLORS.teal}] },
+    data:{ labels: entries.map(e=>e[0]), datasets:[{data: entries.map(e=>e[1]), backgroundColor:COLORS.hotpink}] },
     options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{beginAtZero:true}} }
   });
 }
@@ -2757,7 +2784,7 @@ function renderJobCategoryChart(data){
     const ai = order.indexOf(a[0]), bi = order.indexOf(b[0]);
     return (ai===-1?99:ai) - (bi===-1?99:bi);
   });
-  const colors = {'Pelajar':COLORS.teal,'Bekerja':COLORS.amber,'Tidak Bekerja':COLORS.tealDark,'Tidak Dinyatakan':COLORS.muted};
+  const colors = {'Pelajar':COLORS.teal,'Bekerja':COLORS.teal,'Tidak Bekerja':COLORS.teal,'Tidak Dinyatakan':COLORS.muted};
   if(charts.jobCategory) charts.jobCategory.destroy();
   const ctx = document.getElementById('jobCategoryChart').getContext('2d');
   const n = data.length || 1;
@@ -2784,7 +2811,7 @@ function renderJobDetailChart(data){
   if(nBadgeJobDetail) nBadgeJobDetail.textContent = `n=${data.length}`;
   charts.jobDetail = new Chart(ctx,{
     type:'bar',
-    data:{ labels: entries.map(e=>e[0]), datasets:[{data: entries.map(e=>e[1]), backgroundColor:COLORS.amber}] },
+    data:{ labels: entries.map(e=>e[0]), datasets:[{data: entries.map(e=>e[1]), backgroundColor:COLORS.hotpink}] },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
       plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>`${c.raw} ${t('caseWord')} (${(100*c.raw/n).toFixed(1)}%)`}}},
@@ -2809,7 +2836,7 @@ function renderWorkAddressChart(data){
   if(nBadgeWorkAddr) nBadgeWorkAddr.textContent = `n=${data.length}`;
   charts.workAddress = new Chart(ctx,{
     type:'bar',
-    data:{ labels: entries.map(e=>e[0]), datasets:[{data: entries.map(e=>e[1]), backgroundColor:COLORS.tealDark}] },
+    data:{ labels: entries.map(e=>e[0]), datasets:[{data: entries.map(e=>e[1]), backgroundColor:COLORS.hotpink}] },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
       plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>`${c.raw} ${t('caseWord')} (${(100*c.raw/n).toFixed(1)}%)`}}},
@@ -3116,17 +3143,124 @@ function renderYearComparisonChart(){
         y:{beginAtZero:true, title:{display:true,text:t('caseCountAxis')}}
       },
       plugins:{
-        legend:{position:'top', labels:{boxWidth:12, font:{size:11}}},
+        legend:{
+          position:'top', labels:{boxWidth:12, font:{size:11}},
+          // Hovering a legend entry dims every other year's line so a
+          // single year can be traced without needing a different chart
+          // type — with 7 overlapping lines, isolating one visually is
+          // otherwise genuinely hard, especially where lines cross.
+          onHover:(evt, legendItem, legend)=>{
+            const chart = legend.chart;
+            chart.data.datasets.forEach((ds,i)=>{
+              ds.borderColor = i===legendItem.datasetIndex ? palette[i % palette.length] : hexToRgba(palette[i % palette.length], 0.12);
+              ds.borderWidth = i===legendItem.datasetIndex ? 3 : 2;
+            });
+            chart.update('none');
+          },
+          onLeave:(evt, legendItem, legend)=>{
+            const chart = legend.chart;
+            chart.data.datasets.forEach((ds,i)=>{
+              ds.borderColor = palette[i % palette.length];
+              ds.borderWidth = 2;
+            });
+            chart.update('none');
+          }
+        },
         tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.raw} ${t('caseWord')}`}}
       }
     }
   });
 }
+
+function heatmapColor(t){
+  const light = [228,241,240], dark = [71,133,131]; // --amber-soft -> --amber
+  const r = Math.round(light[0] + (dark[0]-light[0])*t);
+  const g = Math.round(light[1] + (dark[1]-light[1])*t);
+  const b = Math.round(light[2] + (dark[2]-light[2])*t);
+  return `rgb(${r},${g},${b})`;
+}
+
+// Year × week heatmap — no overlapping lines at all, so it scales cleanly
+// to any number of years and is good for spotting seasonal patterns or an
+// unusually heavy year at a glance. Cell color intensity is normalized
+// against the single highest week across the WHOLE grid, so intensity is
+// genuinely comparable across years, not just within one row.
+function renderYearWeekHeatmap(){
+  const container = document.getElementById('heatmapGrid');
+  if(!container) return;
+  const data = allCasesForYearCompare();
+  const f = BASIS_FIELDS[epiCurveBasis];
+  const byYearWeek = {};
+  data.forEach(r=>{
+    const year = f ? r[f.year] : r.year;
+    const week = f ? r[f.week] : r.week;
+    if(year==null || week==null) return;
+    if(!byYearWeek[year]) byYearWeek[year] = {};
+    byYearWeek[year][week] = (byYearWeek[year][week]||0)+1;
+  });
+  const allYears = Object.keys(byYearWeek).map(Number).sort((a,b)=>a-b);
+  if(allYears.length < 2){ container.innerHTML=''; return; }
+  const years = [...allYears].reverse(); // most recent year first
+  const maxWeek = 53;
+
+  let globalMax = 0;
+  years.forEach(y=> Object.values(byYearWeek[y]).forEach(v=>{ if(v>globalMax) globalMax = v; }));
+  if(globalMax === 0) globalMax = 1;
+
+  const cellW = 16, labelW = 48;
+  container.innerHTML = '';
+  container.style.cssText = 'display:inline-block;';
+
+  // header row: week numbers, shown every 4th to avoid clutter
+  const header = document.createElement('div');
+  header.style.cssText = 'display:flex;';
+  const cornerCell = document.createElement('div');
+  cornerCell.style.cssText = `width:${labelW}px;flex:0 0 ${labelW}px;`;
+  header.appendChild(cornerCell);
+  for(let w=1; w<=maxWeek; w++){
+    const hc = document.createElement('div');
+    hc.style.cssText = `width:${cellW}px;flex:0 0 ${cellW}px;font-size:8px;color:var(--muted);text-align:center;font-family:var(--mono);`;
+    hc.textContent = (w % 4 === 1) ? w : '';
+    header.appendChild(hc);
+  }
+  container.appendChild(header);
+
+  years.forEach(y=>{
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;';
+    const label = document.createElement('div');
+    label.style.cssText = `width:${labelW}px;flex:0 0 ${labelW}px;font-size:11px;font-weight:600;color:var(--ink);font-family:var(--mono);`;
+    label.textContent = y;
+    row.appendChild(label);
+    for(let w=1; w<=maxWeek; w++){
+      const count = (byYearWeek[y] && byYearWeek[y][w]) || 0;
+      const cell = document.createElement('div');
+      const t2 = globalMax ? count/globalMax : 0;
+      cell.style.cssText = `width:${cellW}px;height:${cellW}px;flex:0 0 ${cellW}px;background:${count>0?heatmapColor(t2):'transparent'};border:1px solid var(--paper);box-sizing:border-box;cursor:default;`;
+      cell.title = `EW${w} ${y}: ${count} ${t('caseWord')}`;
+      row.appendChild(cell);
+    }
+    container.appendChild(row);
+  });
+
+  const legendEl = document.getElementById('heatmapColorScale');
+  if(legendEl){
+    legendEl.innerHTML = '';
+    const steps = 8;
+    for(let i=0;i<=steps;i++){
+      const sw = document.createElement('span');
+      sw.style.cssText = `width:14px;height:10px;display:inline-block;background:${heatmapColor(i/steps)};`;
+      legendEl.appendChild(sw);
+    }
+  }
+}
+
 function renderAll(){
   const data = filteredCases();
   renderKPI(data);
   renderEpiCurve(data);
   renderYearComparisonChart();
+  renderYearWeekHeatmap();
   renderMap(data);
   renderMukimChart(data);
   renderClusterTable(data);
