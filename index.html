@@ -474,6 +474,9 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-fa
         </thead>
         <tbody></tbody>
       </table>
+      <div style="text-align:center;margin-top:14px;">
+        <button class="btn-swap hidden" id="clusterShowMoreBtn" type="button"></button>
+      </div>
     </div>
   </section>
 
@@ -645,6 +648,8 @@ const I18N = {
     yearsSelectedWord:'tahun dipilih',
     heatmapTitle:'Peta Haba Tahun × Minggu',
     heatmapNote:'Setiap sel mewakili bilangan kes bagi satu minggu epid dalam satu tahun',
+    clusterShowMoreTemplate:'Papar {n} lagi ▾',
+    clusterShowLess:'Papar kurang ▴',
     showMAOnly:'Papar Moving Average Sahaja',
     outlierCoordsHidden:'kes dengan koordinat luar biasa (di luar Malaysia) disembunyikan daripada peta — semak Latitud/Lngitud dalam data sumber',
     diagDelayTitle:'Tempoh ke Diagnosis (Onset → Diagnosis)',
@@ -806,6 +811,8 @@ const I18N = {
     yearsSelectedWord:'years selected',
     heatmapTitle:'Year × Week Heatmap',
     heatmapNote:'Each cell represents the case count for one epi week in one year',
+    clusterShowMoreTemplate:'Show {n} more ▾',
+    clusterShowLess:'Show less ▴',
     showMAOnly:'Show Moving Average Only',
     outlierCoordsHidden:'case(s) with abnormal coordinates (outside Malaysia) hidden from the map — check Latitud/Lngitud in the source data',
     diagDelayTitle:'Time to Diagnosis (Onset → Diagnosis)',
@@ -2444,6 +2451,7 @@ function statusPillClass(s){
   return 'aktif';
 }
 
+let clusterTableExpanded = false;
 function renderClusterTable(data){
   const clusters = buildClusters(data);
   clusters.sort((a,b)=>{
@@ -2454,9 +2462,12 @@ function renderClusterTable(data){
     return 0;
   });
   document.getElementById('clusterNote').textContent = `${clusters.length} ${t('clustersIdentified')}`;
+  const ROWS_COLLAPSED = 15;
+  const showAll = clusterTableExpanded || clusters.length <= ROWS_COLLAPSED;
+  const visible = showAll ? clusters : clusters.slice(0, ROWS_COLLAPSED);
   const tbody = document.querySelector('#clusterTable tbody');
   tbody.innerHTML='';
-  clusters.forEach((c,i)=>{
+  visible.forEach((c,i)=>{
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td style="color:var(--muted);font-family:var(--mono);">${i+1}</td>
@@ -2472,6 +2483,19 @@ function renderClusterTable(data){
     `;
     tbody.appendChild(tr);
   });
+  const moreBtn = document.getElementById('clusterShowMoreBtn');
+  if(moreBtn){
+    if(clusters.length <= ROWS_COLLAPSED){
+      moreBtn.classList.add('hidden');
+    } else {
+      moreBtn.classList.remove('hidden');
+      moreBtn.textContent = showAll ? t('clusterShowLess') : t('clusterShowMoreTemplate').replace('{n}', clusters.length - ROWS_COLLAPSED);
+      moreBtn.onclick = ()=>{
+        clusterTableExpanded = !clusterTableExpanded;
+        renderClusterTable(data);
+      };
+    }
+  }
 }
 function syncClusterSortControls(){
   const sel = document.getElementById('clusterSortSelect');
