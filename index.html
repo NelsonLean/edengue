@@ -223,6 +223,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-fa
         <li>Tkh Notifikasi (<span data-i18n="colTrendToggle">untuk togol asas trend</span>)</li>
         <li>Tarikh Daftar (<span data-i18n="colTrendToggle">untuk togol asas trend</span>)</li>
         <li>Tarikh Diagnosis (<span data-i18n="colDiagDelayAnalysis">untuk analisis tempoh ke diagnosis</span>)</li>
+        <li>Status Awal Kes, Status Akhir Kes (<span data-i18n="colDeathKpi">untuk KPI Bilangan Kematian</span>)</li>
         <li>Ujian Rapid (<span data-i18n="colRapidAnalysis">untuk analisis NS1/IgM/IgG</span>)</li>
         <li>Kategori Pekerjaan, Pekerjaan (<span data-i18n="colDemoAnalysis">untuk analisis demografi</span>)</li>
         <li>Alamat Pekerjaan (<span data-i18n="colWorkAnalysis">untuk analisis lokasi tempat kerja</span>)</li>
@@ -671,6 +672,7 @@ const I18N = {
     colHotspotKpi:'untuk KPI Hotspot rasmi KKM',
     colFacilityAnalysis:'untuk analisis fasiliti notifikasi',
     colDiagDelayAnalysis:'untuk analisis tempoh ke diagnosis',
+    colDeathKpi:'untuk KPI Bilangan Kematian',
     colFootnote:'*Wajib. Lajur lain adalah pilihan — dashboard akan tetap dijana jika tiada, dengan paparan berkaitan diringkaskan.',
     privacyNote:'Fail dibaca terus oleh pelayar (JavaScript FileReader). Tiada rangkaian digunakan untuk data kes — hanya perpustakaan carta/peta (Chart.js, Leaflet) dimuat dari CDN semasa pemuatan halaman pertama.',
     dashTitle:'Situasi Semasa Kes Denggi',
@@ -749,6 +751,9 @@ const I18N = {
     kpiKesSingle:'Bilangan Single Kes',
     kpiWabakAktif:'Wabak Aktif (Semasa)',
     kpiKumulatifWabak:'Kumulatif Wabak',
+    kpiDeaths:'Bilangan Kematian',
+    deathMarkerDataset:'Kematian',
+    deathMarkerTooltip:'kematian minggu ini',
     kpiLokalitiTerjejas:'Lokaliti Terjejas',
     kpiKesWeekTrend:'Kes',
     vsLastWeek:'vs mgu lepas',
@@ -834,6 +839,7 @@ const I18N = {
     colHotspotKpi:'for the official KKM Hotspot KPI',
     colFacilityAnalysis:'for notifying-facility analysis',
     colDiagDelayAnalysis:'for time-to-diagnosis analysis',
+    colDeathKpi:'for the No. of Death(s) KPI',
     colFootnote:'*Required. Other columns are optional — the dashboard still generates without them, with the related views simplified.',
     privacyNote:'The file is read directly by your browser (JavaScript FileReader). No network is used for case data — only chart/map libraries (Chart.js, Leaflet) are loaded from a CDN when the page first loads.',
     dashTitle:'Current Dengue Case Situation',
@@ -912,6 +918,9 @@ const I18N = {
     kpiKesSingle:'No. of Single Cases',
     kpiWabakAktif:'Active Wabak (Current)',
     kpiKumulatifWabak:'Cumulative Wabak',
+    kpiDeaths:'No. of Death(s)',
+    deathMarkerDataset:'Death(s)',
+    deathMarkerTooltip:'death(s) this week',
     kpiLokalitiTerjejas:'Localities Affected',
     kpiKesWeekTrend:'Cases',
     vsLastWeek:'vs last wk',
@@ -1051,6 +1060,7 @@ const COLMAP = {
   lat:              ['latitud (iso)', 'latitud'],
   lon:              ['lngitud (iso)', 'longitud (iso)', 'lngitud', 'longitud'],
   status_akhir:     ['status akhir kes'],
+  status_awal:      ['status awal kes'],
   notif_no:         ['notifikasi no'],
   sakit_kepala:         ['sakit kepala'],
   demam:                ['demam'],
@@ -1257,6 +1267,7 @@ function parseWorkbookRows(rows, headerRowIdx){
       kewarganegaraan: get(row,'kewarganegaraan') || 'Tidak Dinyatakan',
       lat, lon,
       status_akhir: get(row,'status_akhir') || 'Belum Selesai',
+      status_awal: get(row,'status_awal') || null,
       sakit_kepala: get(row,'sakit_kepala') || null,
       demam: get(row,'demam') || null,
       sakit_belakang_mata: get(row,'sakit_belakang_mata') || null,
@@ -2054,12 +2065,22 @@ function renderKPI(data){
   const kesWabak = data.filter(r=>r.jenis_kes==='Wabak').length;
   const kesSingle = data.length - kesWabak;
 
+  // Bilangan Kematian: a case counts as a death if EITHER the initial or
+  // final case status is recorded as "Mati" — a case can be logged as
+  // deceased at intake (Status Awal Kes) even if Status Akhir Kes hasn't
+  // been updated yet, or vice versa, so checking only one field would
+  // undercount. Both columns are optional in the source data; if neither
+  // is present, every record's value is null and this simply comes out 0
+  // rather than erroring.
+  const deaths = data.filter(r=> r.status_awal==='Mati' || r.status_akhir==='Mati').length;
+
   const kpis = [
     {lbl:t('kpiJumlahKes'), num:data.length, cls:''},
     {lbl:t('kpiKesWabak'), num:kesWabak, cls:''},
     {lbl:t('kpiKesSingle'), num:kesSingle, cls:''},
     {lbl:t('kpiWabakAktif'), num:wabakAktif, cls: wabakAktif>0?'alert':'ok'},
     {lbl:t('kpiKumulatifWabak'), num:kumulatifWabak, cls:''},
+    {lbl:t('kpiDeaths'), num:deaths, cls: deaths>0?'alert':''},
     {lbl:t('kpiLokalitiTerjejas'), num:localities.size, cls:''},
     {lbl:`${t('kpiKesWeekTrend')} EW${currentWeekLabel} ${basisNote} (${t('vsLastWeek')})`, num:currentCount + (trend!==null? `  ${trend>=0?'▲':'▼'}${Math.abs(trend)}%`:''), cls: trend>0?'alert': (trend<0?'ok':'')},
   ];
@@ -2089,6 +2110,16 @@ function renderEpiCurve(data){
     const slice = totals.slice(start,i+1);
     return +(slice.reduce((a,b)=>a+b,0)/slice.length).toFixed(1);
   });
+
+  // Dark diamond marker above any week that had at least one death (Status
+  // Awal Kes or Status Akhir Kes = "Mati"). Placed above whichever is
+  // taller — the bar or the moving-average line — so it never sits under
+  // either, with a small padding proportional to the chart's own scale.
+  const deaths = buckets.map(b=> b.recs.filter(r=> r.status_awal==='Mati' || r.status_akhir==='Mati').length);
+  const maxVal = Math.max(1, ...totals, ...ma);
+  const markerOffset = maxVal * 0.06;
+  const deathMarkers = buckets.map((b,i)=> deaths[i]>0 ? Math.max(totals[i], ma[i]) + markerOffset : null);
+  const hasDeaths = deaths.some(d=>d>0);
 
   // Index of each bucket where the calendar year changes from the previous
   // one — used to draw a vertical divider so year boundaries are visible
@@ -2139,7 +2170,10 @@ function renderEpiCurve(data){
       datasets:[
         {type:'bar', label:t('singleCaseDataset'), data:satu, backgroundColor:COLORS.teal, stack:'s', hidden:showMAOnly},
         {type:'bar', label:t('wabakCaseDataset'), data:wabak, backgroundColor:COLORS.red, stack:'s', hidden:showMAOnly},
-        {type:'line', label:t('movingAvgDataset'), data:ma, borderColor:COLORS.accent, borderWidth:2.5, pointRadius:0, tension:0.3}
+        {type:'line', label:t('movingAvgDataset'), data:ma, borderColor:COLORS.accent, borderWidth:2.5, pointRadius:0, tension:0.3},
+        {type:'line', label:t('deathMarkerDataset'), data:deathMarkers, showLine:false, pointStyle:'rectRot',
+          pointRadius:6, pointHoverRadius:8, backgroundColor:COLORS.ink, borderColor:'#fff', borderWidth:1.5,
+          hidden: !hasDeaths}
       ]
     },
     options:{
@@ -2149,7 +2183,16 @@ function renderEpiCurve(data){
         x:{stacked:true, ticks:{maxRotation:60, minRotation:60, font:{size:9}}},
         y:{stacked:true, beginAtZero:true, title:{display:true,text:t('caseCountAxis')}}
       },
-      plugins:{legend:{position:'top', labels:{boxWidth:12, font:{size:11}}}}
+      plugins:{
+        legend:{position:'top', labels:{boxWidth:12, font:{size:11}, filter: item=> hasDeaths || item.text !== t('deathMarkerDataset')}},
+        tooltip:{callbacks:{label:c=>{
+          if(c.dataset.label === t('deathMarkerDataset')){
+            const n = deaths[c.dataIndex];
+            return n>0 ? `${n} ${t('deathMarkerTooltip')}` : null;
+          }
+          return `${c.dataset.label}: ${c.raw}`;
+        }}}
+      }
     }
   });
 }
